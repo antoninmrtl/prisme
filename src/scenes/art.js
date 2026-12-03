@@ -15,6 +15,12 @@ export function drawField(g, L, cfg, hot, now, danger) {
   const u = L.u;
   g.clear();
   g.fillStyle(INK.glass, 1).fillRect(L.fx, L.fy, L.fw, L.fh);
+  for (let i = 0; i < 2; i++) {
+    const w = L.fw * 0.22, x = L.fx + ((now / (90 + 40 * i) + i * 0.5 * L.fw) % (L.fw + L.fh)) - L.fh * 0.6;
+    const pts = [{ x, y: L.fy + L.fh }, { x: x + w, y: L.fy + L.fh }, { x: x + w + L.fh * 0.6, y: L.fy }, { x: x + L.fh * 0.6, y: L.fy }]
+      .map((q) => ({ x: Math.min(L.fx + L.fw, Math.max(L.fx, q.x)), y: q.y }));
+    g.fillStyle(0xffffff, 0.55).fillPoints(pts, true);
+  }
   // fines baguettes de plomb décoratives (le vitrail), très claires
   g.lineStyle(1 * u, 0xd3dae3, 1);
   for (let i = 1; i < 4; i++) g.lineBetween(L.fx + (L.fw * i) / 4, L.fy, L.fx + (L.fw * i) / 4, L.fy + L.fh);
@@ -47,25 +53,64 @@ export function drawBlock(g, L, b) {
 
 const poly = (cx, cy, r, n, rot) => Array.from({ length: n }, (_, i) => ({ x: cx + r * Math.cos(rot + (i * 2 * Math.PI) / n), y: cy + r * Math.sin(rot + (i * 2 * Math.PI) / n) }));
 
-/** Cible : gemme taillée (hexagone bleu, or à 8 pans, triangle améthyste) qui se remplit de la couleur du rayon. */
+// Forme de chaque sorte de gemme : [pans, rotation, couleur, zoom de la forme]
+const SHAPES = {
+  glass: (t, now) => [6, now / 1400 + t.id, INK.blue, 1],
+  hard: (t, now) => [6, now / 2600 + t.id, 0x6fa8c7, 1],
+  split: (t, now) => [4, now / 900 + t.id, 0x9fe0c8, 1.1],
+  shard: (t, now) => [3, now / 300 + t.id, INK.blue, 1.2],
+  gold: () => [8, Math.PI / 8, INK.gold, 1],
+  prism: () => [3, -Math.PI / 2, INK.amethyst, 1.25],
+  bonus: (t, now) => [4, now / 500, 0xffffff, 1.15],
+};
+const easeOutBack = (x) => 1 + 2.7 * (x - 1) ** 3 + 1.7 * (x - 1) ** 2;
+
+/** Gemme taillée qui apparaît d'un saut, puis se remplit de la couleur du rayon pendant la charge. */
 export function drawTarget(g, L, cfg, t, now) {
-  const p = toScreen(L, t.x, t.y), u = L.u, k = t.charge / cfg.CHARGE;
-  const r = cfg.TARGET_R * L.scale * (k > 0 ? 1 + 0.07 * Math.sin(now / 28) * k : 1);
-  const [n, rot, fill] = t.kind === 'gold' ? [8, Math.PI / 8, INK.gold] : t.kind === 'prism' ? [3, -Math.PI / 2, INK.amethyst] : [6, now / 1400 + t.id, INK.blue];
-  const pts = poly(p.x, p.y, t.kind === 'prism' ? r * 1.25 : r, n, rot);
+  const p = toScreen(L, t.x, t.y), u = L.u, k = Math.min(1, t.charge / (t.need || cfg.CHARGE));
+  const pop = t.age < 0.3 ? Math.max(0.05, easeOutBack(t.age / 0.3)) : 1;
+  const r = t.r * L.scale * pop * (k > 0 ? 1 + 0.07 * Math.sin(now / 28) * k : 1);
+  if (t.kind === 'smoke') return drawSmoke(g, p, r, u, k, now, t.id);
+  const [n, rot, fill, zoom] = SHAPES[t.kind](t, now);
+  const pts = poly(p.x, p.y, r * zoom, n, rot);
+  if (t.kind === 'bonus') { // bulle bonus : étoile à 4 branches dans un cercle qui tourne
+    g.fillStyle(0xffffff, 1).fillCircle(p.x, p.y, r);
+    g.lineStyle(2.5 * u, INK.gold, 1);
+    for (let i = 0; i < 8; i++) { const a = now / 400 + (i * Math.PI) / 4; g.beginPath(); g.arc(p.x, p.y, r, a, a + 0.45); g.strokePath(); }
+    const star = Array.from({ length: 8 }, (_, i) => ({ x: p.x + (i % 2 ? 0.28 : 0.7) * r * Math.cos(now / 500 + (i * Math.PI) / 4), y: p.y + (i % 2 ? 0.28 : 0.7) * r * Math.sin(now / 500 + (i * Math.PI) / 4) }));
+    g.fillStyle(k > 0 ? SPECTRUM[Math.min(5, t.p)] : INK.gold, 1).fillPoints(star, true);
+    g.lineStyle(2 * u, INK.lead, 1).strokePoints(star, true, true);
+    return;
+  }
   g.fillStyle(fill, 1).fillPoints(pts, true);
-  if (k > 0) g.fillStyle(SPECTRUM[Math.min(5, t.p)], 1).fillPoints(poly(p.x, p.y, r * 0.82 * k, n, rot), true);
+  if (k > 0) g.fillStyle(SPECTRUM[Math.min(5, t.p)], 1).fillPoints(poly(p.x, p.y, r * zoom * 0.82 * k, n, rot), true);
   g.lineStyle(1.5 * u, 0xffffff, 0.7); // facettes
   for (let i = 0; i < n; i += 2) g.lineBetween(p.x, p.y, pts[i].x, pts[i].y);
   g.lineStyle(3 * u, INK.lead, 1).strokePoints(pts, true, true);
-  if (t.y > cfg.ESCAPE_Y - 170) { // près de la ligne : anneau pointillé qui tourne
+  if (t.kind === 'hard') g.lineStyle(2 * u, INK.lead, 1).strokePoints(poly(p.x, p.y, r * 0.62, n, rot), true, true); // double sertissage
+  if (t.kind === 'split') g.lineStyle(2.5 * u, INK.lead, 1).lineBetween(pts[0].x, pts[0].y, pts[2].x, pts[2].y); // fêlure : elle va se couper en deux
+  if (t.kind !== 'shard' && t.kind !== 'prism' && t.kind !== 'gold' && t.y > cfg.ESCAPE_Y - 170) { // près de la ligne : anneau pointillé qui tourne
     g.lineStyle(2.5 * u, INK.danger, 1);
     for (let i = 0; i < 10; i++) { const a = now / 300 + (i * Math.PI) / 5; g.beginPath(); g.arc(p.x, p.y, r * 1.35, a, a + 0.3); g.strokePath(); }
   }
 }
 
+/** Gemme fumée (malus) : disque de plomb sombre, volutes grises qui tournent ; elle s'agite si le rayon la touche. */
+function drawSmoke(g, p, r, u, k, now, id) {
+  const shake = k > 0 ? Math.sin(now / 20) * 3 * u * k : 0;
+  const x = p.x + shake;
+  g.fillStyle(0x4a4f5c, 1).fillCircle(x, p.y, r);
+  g.lineStyle(2.5 * u, 0xb7bcc6, 0.9);
+  for (let i = 0; i < 3; i++) {
+    const a = now / 700 + id + (i * 2 * Math.PI) / 3;
+    g.beginPath(); g.arc(x + Math.cos(a) * r * 0.3, p.y + Math.sin(a) * r * 0.3, r * 0.42, a, a + 2.4); g.strokePath();
+  }
+  if (k > 0) { g.lineStyle(3 * u, INK.danger, 0.6 + 0.4 * Math.sin(now / 50)).strokeCircle(x, p.y, r * 1.25); }
+  g.lineStyle(3 * u, INK.lead, 1).strokeCircle(x, p.y, r);
+}
+
 /** Le rayon : ruban de verre coloré serti de plomb, couleur selon la puissance. */
-export function drawBeam(g, L, cfg, segs, aim, now) {
+export function drawBeam(g, L, cfg, segs, aim, now, heat = 0, off = false) {
   const u = L.u, m = toScreen(L, cfg.MIRROR_X, cfg.MIRROR_Y);
   g.clear();
   const ribbon = (x1, y1, x2, y2, col) => {
@@ -84,8 +129,15 @@ export function drawBeam(g, L, cfg, segs, aim, now) {
   const ar = (aim * Math.PI) / 180, nx = Math.cos(ar) - 1, ny = -Math.sin(ar), n = Math.hypot(nx, ny) || 1;
   const hx = (-ny / n) * 28 * u, hy = (nx / n) * 28 * u;
   g.lineStyle(10 * u, INK.lead, 1).lineBetween(m.x - hx, m.y - hy, m.x + hx, m.y + hy);
-  g.lineStyle(4 * u, 0xffffff, 1).lineBetween(m.x - hx * 0.85, m.y - hy * 0.85, m.x + hx * 0.85, m.y + hy * 0.85);
+  // le miroir rougit en chauffant ; éteint, il clignote en gris
+  const face = off ? (Math.sin(now / 60) > 0 ? 0x8a93a3 : 0xc9ced6) : Phaser.Display.Color.ObjectToColor(Phaser.Display.Color.Interpolate.ColorWithColor(
+    Phaser.Display.Color.ValueToColor(0xffffff), Phaser.Display.Color.ValueToColor(INK.danger), 100, Math.round(heat * 100))).color;
+  g.lineStyle(4 * u, face, 1).lineBetween(m.x - hx * 0.85, m.y - hy * 0.85, m.x + hx * 0.85, m.y + hy * 0.85);
   g.fillStyle(INK.lead, 1).fillCircle(m.x, m.y, 6 * u);
+  if (heat > 0.02 && !off) { // jauge de chaleur : arc autour du miroir
+    g.lineStyle(4 * u, INK.danger, 0.9).beginPath();
+    g.arc(m.x, m.y, 40 * u, -Math.PI / 2, -Math.PI / 2 + heat * 2 * Math.PI); g.strokePath();
+  }
 }
 
 /** Vies : petits losanges de verre rose. */

@@ -65,5 +65,24 @@ Simulation refaite, avec la difficulté qui monte plus vite (apparitions 0,42 s,
 Les rebonds gagnent toujours (×40). Visuel : voir `DA.md` (vitrail en plein jour, rayon en ruban de verre serti de plomb).
 Vérifié : les 6 fonctionnalités se déclenchent dans une partie scriptée, la Partie du jour est identique d'une partie à l'autre, carte titre/fin et boutons de 44 px dans l'écran à 320×568, 390×844 et 1280×720, aucune erreur. Le rendu en mouvement n'a pas pu être capturé (aperçu en arrière-plan) : à regarder en jouant.
 
+## v0.3 (2026-12-03) : contre le « laser fixe » + contenu
+Problème vu par Antonin : un laser immobile en zigzag balaie toute la vitre, plus besoin de jouer.
+- **Surchauffe** : un miroir qui ne bouge pas de plus de 6° pendant 1,2 s chauffe (il rougit, jauge autour) ; 1,8 s plus tard le rayon s'éteint 1,6 s.
+- **Gemme fumée (malus)** : brisée, elle éteint le rayon 1,4 s et casse la série. Un laser fixe finit toujours par en toucher.
+- **Gemme dure** (double sertissage) : 2,5 fois plus longue à briser, vaut ×4. **Gemme double** (fêlée) : se brise en 2 éclats rapides.
+- **Bulle bonus** (étoile dorée) : Rayon large, Ralenti, +2 rebonds ou Miroir froid, quelques secondes (affichés en haut à gauche avec une barre).
+- **Améliorations** : à 25 s puis toutes les 30 s, le jeu s'arrête et propose 2 cartes parmi 7 (Rayon vif, Rebond de plus, Vitre neuve, Longue série, Bonus tenaces, Miroir d'argent, Mur doré long).
+- **Animations** : gemmes qui apparaissent d'un saut, rais de soleil qui glissent sur la vitre, miroir qui rougit et clignote, éclair doré pour un bonus, vie qui se brise dans la barre, cartes qui glissent.
+- Code rangé : `core/beam.js` (rayon), `core/gems.js` (une ligne par gemme), `core/upgrades.js`, `scenes/upgradeView.js`.
+
+Simulation (60 parties, robot qui prend toujours la 1re carte) :
+| Stratégie | Score moyen | Durée |
+|---|---|---|
+| Laser fixe (meilleur angle, 160°) | 19 211 | 44 s |
+| Viser tout droit | 3 712 | 58 s |
+| Chercher les rebonds | 510 164 | 132 s |
+| Rebonds + sauver les basses | 599 090 | 142 s |
+Le laser fixe meurt en ~40 s avec 25 à 300 fois moins de points.
+
 ## Résultat
 RÉSULTAT : (à remplir après les 10 parties d'Antonin)

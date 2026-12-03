@@ -3,6 +3,9 @@ import { CONFIG } from '../core/config.js';
 import { createGame, step, makeRng, dailySeed } from '../core/rules.js';
 import { computeLayout, toScreen, toWorld } from './layout.js';
 import { Juice } from './effects.js';
+import { UpgradeView } from './upgradeView.js';
+import { applyUpgrade } from '../core/upgrades.js';
+import { BONUSES } from '../core/gems.js';
 import { FONT, INK, SPECTRUM, spectrumText, drawField, drawBlock, drawTarget, drawBeam, drawLives } from './art.js';
 import { VERSION } from '../platform/version.js';
 import { loadBest, saveBest } from '../platform/storage.js';
@@ -37,12 +40,16 @@ export class PlayScene extends Phaser.Scene {
     this.tTap = txt(40, { color: '#ffffff' }).setOrigin(0.5);
     this.tDaily = txt(40).setOrigin(0.5);
     this.tHint = txt(15, { align: 'center', stroke: '#eef2f6', strokeThickness: 6 }).setOrigin(0.5).setAlpha(0);
+    this.tBonus = txt(31, { color: INK.leadCss, lineSpacing: 2 }).setOrigin(0, 0); // bonus actifs et leur temps
+    this.upg = new UpgradeView(this);
     this.tVersion = txt(40, { color: INK.softCss }).setOrigin(1, 1).setText(`v${VERSION}`).setAlpha(0.7);
 
     this.input.on('pointerdown', (p) => this.onDown(p));
     this.input.on('pointermove', (p) => this.aimAt(p));
     this.input.keyboard?.on('keydown-SPACE', () => this.onDown(null));
     this.input.keyboard?.on('keydown-D', () => this.onDown(null, true));
+    this.input.keyboard?.on('keydown-ONE', () => this.choose(0));
+    this.input.keyboard?.on('keydown-TWO', () => this.choose(1));
     this.scale.on('resize', () => this.relayout());
     this.relayout();
     this.showCard();
@@ -68,6 +75,8 @@ export class PlayScene extends Phaser.Scene {
     this.tTap.setFontSize(fs(20)).setPosition(cx, this.btnPlay.y + this.btnPlay.h / 2);
     this.tDaily.setFontSize(fs(16)).setPosition(cx, this.btnDaily.y + this.btnDaily.h / 2);
     this.tHint.setFontSize(fs(15)).setPosition(cx, L.fy + L.fh * 0.74).setWordWrapWidth(L.fw * 0.86);
+    this.tBonus.setFontSize(fs(13)).setPosition(L.fx + 10 * u, L.fy + 12 * u);
+    this.upg?.layout();
     this.tVersion.setFontSize(fs(11)).setPosition(w - 6 * u, h - 4 * u);
     this.drawCard();
   }
@@ -111,6 +120,7 @@ export class PlayScene extends Phaser.Scene {
   }
 
   start(daily) {
+    this.upg.hide();
     this.daily = daily;
     this.g = createGame(daily ? makeRng(dailySeed()) : Math.random, CONFIG);
     this.shown = 0;
@@ -126,7 +136,10 @@ export class PlayScene extends Phaser.Scene {
   onDown(p, forceDaily = false) {
     unlockAudio();
     if (p) this.aimAt(p);
-    if (this.state === 'play') return;
+    if (this.state === 'play') {
+      if (this.g.choice && p) { const id = this.upg.pick(p); if (id) this.choose(this.g.choice.indexOf(id)); }
+      return;
+    }
     if (this.state === 'over' && this.time.now < this.canRestartAt) return;
     const D = this.btnDaily, onDaily = p && p.x >= D.x && p.x <= D.x + D.w && p.y >= D.y - 4 * this.L.u && p.y <= D.y + D.h + 8 * this.L.u;
     // un tap n'importe où relance le même genre de partie ; le bouton « Partie du jour » lance celle du jour
@@ -163,9 +176,33 @@ export class PlayScene extends Phaser.Scene {
     this.gObj.clear();
     for (const b of g.blocks) drawBlock(this.gObj, L, b);
     for (const t of g.targets) drawTarget(this.gObj, L, CONFIG, t, now);
-    drawBeam(this.gBeam, L, CONFIG, this.state === 'title' ? [] : g.beam, g.aim, now);
+    drawBeam(this.gBeam, L, CONFIG, this.state === 'title' ? [] : g.beam, g.aim, now, g.heat, g.t < g.offUntil);
+    this.drawBonuses();
+    this.upg.draw();
     this.gHud.clear();
     drawLives(this.gHud, L, L.fx + L.fw / 2 + 20 * L.u, L.hudY + L.hudH / 2, g.lives, Math.max(CONFIG.LIVES, g.lives));
+  }
+
+  /** Touche une carte d'amélioration (0 ou 1) et relance le jeu. */
+  choose(i) {
+    const id = this.g.choice?.[i];
+    if (!id) return;
+    applyUpgrade(this.g, id);
+    this.upg.hide();
+    chime(5);
+  }
+
+  /** Bonus actifs en haut à gauche de la vitre, avec une barre de temps ; éclair doré quand on en gagne un. */
+  drawBonuses() {
+    const { L, g } = this, u = L.u, h = this.gHud;
+    const act = this.state === 'play' ? Object.entries(g.bonus).filter(([, until]) => until > g.t) : [];
+    this.tBonus.setText(act.map(([k]) => BONUSES[k].name).join('\n'));
+    act.forEach(([k, until], i) => {
+      const left = (until - g.t) / (BONUSES[k].time * g.mods.bonusTime), y = this.tBonus.y + (i + 1) * this.tBonus.height / act.length - 2 * u;
+      h.fillStyle(INK.gold, 1).fillRect(this.tBonus.x, y, 70 * u * left, 3 * u);
+    });
+    const f = Math.max(0, 1 - (this.time.now - (this.flashAt || -1e9)) / 350);
+    if (f > 0) h.fillStyle(0xffffff, 0.55 * f).fillRect(L.fx, L.fy, L.fw, L.fh);
   }
 
   onEvent(e) {
@@ -196,6 +233,8 @@ export class PlayScene extends Phaser.Scene {
       this.juice.trauma = Math.min(1, this.juice.trauma + 0.3);
       this.escapeFlash = this.time.now;
       escapeSound();
+      // une vie se brise dans la barre du haut
+      const L2 = this.L; this.juice.burst(L2.fx + L2.fw / 2 + 20 * L2.u + (this.g.lives - (Math.max(CONFIG.LIVES, this.g.lives + 1) - 1) / 2) * 18 * L2.u, L2.hudY + L2.hudH / 2, SPECTRUM[2], 10);
     } else if (e.type === 'life') {
       const p = toScreen(L, e.x, e.y);
       this.juice.pop(p.x, p.y - 30 * L.u, '+1 vie', INK.goldCss, 24, 600);
@@ -212,6 +251,28 @@ export class PlayScene extends Phaser.Scene {
     } else if (e.type === 'wave') {
       const p = mid(CONFIG.H * 0.16);
       this.juice.pop(p.x, p.y, 'Une rangée arrive : aligne-les', INK.leadCss, 20, 900);
+    } else if (e.type === 'overheat') {
+      const m = toScreen(L, CONFIG.MIRROR_X, CONFIG.MIRROR_Y);
+      this.juice.burst(m.x, m.y, 0xb7bcc6, 14);
+      this.juice.pop(m.x, m.y - 90 * L.u, 'Miroir trop chaud : bouge-le !', INK.dangerCss, 18, 900);
+      this.juice.trauma = Math.min(1, this.juice.trauma + 0.25);
+      escapeSound();
+    } else if (e.type === 'smoke') {
+      const p = toScreen(L, e.x, e.y);
+      this.juice.burst(p.x, p.y, 0x4a4f5c, 22);
+      this.juice.burst(p.x, p.y, 0xb7bcc6, 12);
+      this.juice.pop(p.x, p.y, 'Fumée : rayon éteint', INK.leadCss, 20, 700);
+      this.juice.trauma = Math.min(1, this.juice.trauma + 0.35);
+      escapeSound();
+    } else if (e.type === 'bonus') {
+      const p = toScreen(L, e.x, e.y);
+      this.juice.feedback('large', p.x, p.y, INK.gold);
+      this.juice.pop(p.x, p.y, BONUSES[e.key].name, INK.goldCss, 24, 800);
+      this.flashAt = this.time.now;
+      chime(3);
+    } else if (e.type === 'choice') {
+      this.upg.show(e.options);
+      chime(4);
     } else if (e.type === 'over') {
       this.state = 'over';
       this.canRestartAt = this.time.now + 700; // évite de relancer par un tap involontaire
