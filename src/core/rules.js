@@ -29,7 +29,7 @@ export function createGame(rng, cfg) {
     mult: 1, lastKill: -99, bestMult: 1,
     hot: null, hotUntil: 0, hotIn: cfg.HOT_FROM,
     goldAt: -99, prismIn: cfg.PRISM_FROM, fanUntil: 0, waveIn: cfg.WAVE_FROM,
-    heat: 0, still: 0, travel: 99, prevAim: 90, offUntil: 0, overheats: 0, smokes: 0,
+    heat: 0, still: 0, lo: 90, hi: 90, offUntil: 0, overheats: 0, smokes: 0,
     bonus: { wide: 0, slow: 0, bounce: 0, frost: 0 },
     mods: { charge: 1, maxBounce: cfg.MAX_BOUNCE, streakMax: cfg.STREAK_MAX, streakGap: cfg.STREAK_GAP, bonusTime: 1, heat: 1, hotFor: 1 },
     taken: {}, choice: null, upgradeIn: cfg.UPGRADE_FROM,
@@ -61,9 +61,9 @@ export function step(g, dt, want) {
   g.aim += Math.max(-maxD, Math.min(maxD, w - g.aim));
 
   // surchauffe : miroir immobile → il chauffe, puis le rayon s'éteint
-  g.travel = g.travel * Math.exp(-dt / 1.5) + Math.abs(g.aim - g.prevAim);
-  g.prevAim = g.aim;
-  if (g.travel < cfg.HEAT_DEG) g.still += dt; else g.still = Math.max(0, g.still - 2 * dt);
+  g.lo = Math.min(g.aim, g.lo + cfg.HEAT_SHRINK * dt);
+  g.hi = Math.max(g.aim, g.hi - cfg.HEAT_SHRINK * dt);
+  if (g.hi - g.lo < cfg.HEAT_DEG && g.t > cfg.HEAT_FROM) g.still += dt; else g.still = Math.max(0, g.still - 2 * dt);
   const frozen = g.t < g.bonus.frost || g.t < g.offUntil;
   if (!frozen && g.still > cfg.HEAT_START) g.heat += (dt / cfg.HEAT_TIME) * g.mods.heat;
   else g.heat = Math.max(0, g.heat - cfg.HEAT_COOL * dt);
@@ -156,13 +156,13 @@ export function step(g, dt, want) {
   }
   if (n) {
     g.bestMult = Math.max(g.bestMult, g.mult);
-    const total = sum * 2 ** (n - 1); // enfilade : chaque gemme en plus double le total
+    const total = sum * Math.min(cfg.VOLLEY_MAX, 2 ** (n - 1)); // enfilade : chaque gemme en plus double le total (×8 max)
     g.score += total;
     g.destroyed += n;
     g.best = Math.max(g.best, ...killed.filter((t) => t.kind !== 'smoke').map((t) => t.p));
     ev.push({ type: 'volley', count: n, points: total }, { type: 'streak', mult: g.mult });
   }
-  if (g.lives <= 0) { g.over = true; ev.push({ type: 'over' }); return ev; }
+  if (g.lives <= 0) { g.over = true; g.mult = 1; ev.push({ type: 'over' }); return ev; }
 
   // amélioration : le jeu s'arrête et propose 2 cartes
   g.upgradeIn -= dt;

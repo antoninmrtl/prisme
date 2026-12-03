@@ -1,7 +1,7 @@
 // Service worker de PRISME : contourne les 10 min de cache de GitHub Pages.
 // Chaque fichier est redemandé au serveur (cache: 'no-cache' = « vérifie s'il a changé »),
 // et la copie gardée ici ne sert que hors connexion. Changer CACHE à chaque version.
-const CACHE = 'prisme-v0.4';
+const CACHE = 'prisme-v0.5';
 
 self.addEventListener('install', () => self.skipWaiting());
 

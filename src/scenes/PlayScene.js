@@ -9,7 +9,7 @@ import { BONUSES } from '../core/gems.js';
 import { FONT, INK, SPECTRUM, spectrumText, drawField, drawBlock, drawTarget, drawBeam, drawLives } from './art.js';
 import { VERSION } from '../platform/version.js';
 import { loadBest, saveBest } from '../platform/storage.js';
-import { unlockAudio, killSound, escapeSound, overSound, setHum, chime } from '../platform/audio.js';
+import { unlockAudio, killSound, escapeSound, overSound, setHum, chime, overheatSound, smokeSound, beamBackSound, isMuted, setMuted } from '../platform/audio.js';
 
 const WALL_NAME = { left: 'gauche', right: 'droit', top: 'du haut' };
 
@@ -39,6 +39,7 @@ export class PlayScene extends Phaser.Scene {
     this.tBody = txt(40, { align: 'center', color: INK.softCss, lineSpacing: 4 }).setOrigin(0.5);
     this.tTap = txt(40, { color: '#ffffff' }).setOrigin(0.5);
     this.tDaily = txt(40).setOrigin(0.5);
+    this.tMute = txt(40, { color: INK.softCss }).setOrigin(1, 0.5);
     this.tHint = txt(15, { align: 'center', stroke: '#eef2f6', strokeThickness: 6 }).setOrigin(0.5).setAlpha(0);
     this.tBonus = txt(31, { color: INK.leadCss, lineSpacing: 2 }).setOrigin(0, 0); // bonus actifs et leur temps
     this.upg = new UpgradeView(this);
@@ -52,6 +53,11 @@ export class PlayScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-D', () => this.onDown(null, true));
     this.input.keyboard?.on('keydown-ONE', () => this.choose(0));
     this.input.keyboard?.on('keydown-TWO', () => this.choose(1));
+    this.input.keyboard?.on('keydown-M', () => this.toggleMute());
+    const pauseKey = () => { if (this.state === 'play' && !this.g.choice) this.setPaused(!this.paused); };
+    this.input.keyboard?.on('keydown-P', pauseKey);
+    this.input.keyboard?.on('keydown-ESC', pauseKey);
+    window.addEventListener('blur', () => { if (this.state === 'play' && !this.g.choice) this.setPaused(true); });
     this.scale.on('resize', () => this.relayout());
     this.relayout();
     this.showCard();
@@ -76,6 +82,8 @@ export class PlayScene extends Phaser.Scene {
     this.btnDaily = { x: B.x + B.w * 0.1, y: B.y + B.h * 0.82, w: B.w * 0.8, h: Math.max(44 * u, B.h * 0.12) };
     this.tTap.setFontSize(fs(20)).setPosition(cx, this.btnPlay.y + this.btnPlay.h / 2);
     this.tDaily.setFontSize(fs(16)).setPosition(cx, this.btnDaily.y + this.btnDaily.h / 2);
+    this.btnMute = { x: B.x + B.w - 92 * u, y: B.y, w: 92 * u, h: 44 * u }; // zone de toucher 44 px, en haut à droite de la carte
+    this.tMute.setFontSize(fs(14)).setPosition(B.x + B.w - 12 * u, B.y + 20 * u).setText(isMuted() ? 'Son : non' : 'Son : oui');
     this.tHint.setFontSize(fs(15)).setPosition(cx, L.fy + L.fh * 0.74).setWordWrapWidth(L.fw * 0.86);
     this.tBonus.setFontSize(fs(15)).setPosition(L.fx + 10 * u, L.fy + 12 * u);
     this.upg?.layout();
@@ -94,13 +102,13 @@ export class PlayScene extends Phaser.Scene {
     } else {
       const g = this.g;
       this.tTitle.setText(record ? 'Record !' : this.daily ? 'Partie du jour' : 'Vitre brisée');
-      this.tBody.setText(`${g.score.toLocaleString('fr-FR')} points\n${g.destroyed} gemmes, série max ×${g.bestMult}\nrecord ${loadBest(this.daily ? this.dayKey() : undefined).toLocaleString('fr-FR')}`);
+      this.tBody.setText(`${g.score.toLocaleString('fr-FR')} points\n${g.destroyed} gemmes, meilleur coup ×${2 ** g.best}, série ×${g.bestMult}\nrecord ${loadBest(this.daily ? this.dayKey() : undefined).toLocaleString('fr-FR')}`);
       this.tTap.setText('Rejouer');
       this.tweens.killTweensOf(this.tHint);
       this.tHint.setAlpha(0);
     }
     this.tDaily.setText(dayBest ? `Partie du jour (record ${dayBest.toLocaleString('fr-FR')})` : 'Partie du jour');
-    for (const t of [this.tTitle, this.tBody, this.tTap, this.tDaily, this.card]) t.setVisible(true);
+    for (const t of [this.tTitle, this.tBody, this.tTap, this.tDaily, this.tMute, this.card]) t.setVisible(true);
     this.tTitle.setScale(0.5);
     this.tweens.add({ targets: this.tTitle, scale: 1, duration: 420, ease: 'Back.easeOut' });
   }
@@ -128,7 +136,7 @@ export class PlayScene extends Phaser.Scene {
     this.g = createGame(daily ? makeRng(dailySeed()) : Math.random, CONFIG);
     this.shown = 0;
     this.state = 'play';
-    for (const t of [this.tTitle, this.tBody, this.tTap, this.tDaily, this.card]) t.setVisible(false);
+    for (const t of [this.tTitle, this.tBody, this.tTap, this.tDaily, this.tMute, this.card]) t.setVisible(false);
     this.tHint.setText('Vise un mur : le rayon rebondit,\net chaque rebond double les points').setAlpha(1);
     this.tweens.add({ targets: this.tHint, alpha: 0, delay: 3500, duration: 800 });
   }
@@ -145,6 +153,8 @@ export class PlayScene extends Phaser.Scene {
       return;
     }
     if (this.state === 'over' && this.time.now < this.canRestartAt) return;
+    const M = this.btnMute;
+    if (p && p.x >= M.x && p.x <= M.x + M.w && p.y >= M.y && p.y <= M.y + M.h) { this.toggleMute(); return; }
     const D = this.btnDaily, onDaily = p && p.x >= D.x && p.x <= D.x + D.w && p.y >= D.y - 4 * this.L.u && p.y <= D.y + D.h + 8 * this.L.u;
     // un tap n'importe où relance le même genre de partie ; le bouton « Partie du jour » lance celle du jour
     this.start(forceDaily || onDaily ? true : this.state === 'over' ? this.daily : false);
@@ -180,11 +190,20 @@ export class PlayScene extends Phaser.Scene {
     this.gObj.clear();
     for (const b of g.blocks) drawBlock(this.gObj, L, b);
     for (const t of g.targets) drawTarget(this.gObj, L, CONFIG, t, now);
-    drawBeam(this.gBeam, L, CONFIG, this.state === 'title' || g.choice ? [] : g.beam, g.aim, now, g.heat, g.t < g.offUntil);
+    const off = g.t < g.offUntil;
+    if (this.wasOff && !off && this.state === 'play') beamBackSound();
+    this.wasOff = off;
+    drawBeam(this.gBeam, L, CONFIG, this.state === 'title' || g.choice ? [] : g.beam, g.aim, now, g.heat, off);
     this.drawBonuses();
     this.upg.draw();
     this.gHud.clear();
     drawLives(this.gHud, L, L.fx + L.fw / 2 + 20 * L.u, L.hudY + L.hudH / 2, g.lives, Math.max(CONFIG.LIVES, g.lives));
+  }
+
+  toggleMute() {
+    setMuted(!isMuted());
+    this.tMute.setText(isMuted() ? 'Son : non' : 'Son : oui');
+    if (!isMuted()) chime(0);
   }
 
   /** Pause (onglet caché) : rien ne bouge jusqu'au prochain tap. */
@@ -234,7 +253,7 @@ export class PlayScene extends Phaser.Scene {
       this.juice.pop(p.x, p.y, `+${e.points.toLocaleString('fr-FR')}`, spectrumText(top), 18 + 3 * Math.min(5, top) + (e.count > 1 ? 4 : 0));
       if (e.count > 1) {
         const q = mid(CONFIG.H * 0.3);
-        this.juice.pop(q.x, q.y, `Enfilade ×${2 ** (e.count - 1)}`, spectrumText(4), 28, 600);
+        this.juice.pop(q.x, q.y, `Enfilade ×${Math.min(CONFIG.VOLLEY_MAX, 2 ** (e.count - 1))}`, spectrumText(4), 28, 600);
         this.juice.feedback('large', q.x, q.y, SPECTRUM[4]);
       }
       this.volley = [];
@@ -269,14 +288,14 @@ export class PlayScene extends Phaser.Scene {
       this.juice.burst(m.x, m.y, 0xb7bcc6, 14);
       this.juice.pop(m.x, m.y - 90 * L.u, 'Miroir trop chaud : bouge-le !', INK.dangerCss, 18, 900);
       this.juice.trauma = Math.min(1, this.juice.trauma + 0.25);
-      escapeSound();
+      overheatSound();
     } else if (e.type === 'smoke') {
       const p = toScreen(L, e.x, e.y);
       this.juice.burst(p.x, p.y, 0x4a4f5c, 22);
       this.juice.burst(p.x, p.y, 0xb7bcc6, 12);
       this.juice.pop(p.x, p.y, 'Fumée : rayon éteint', INK.leadCss, 20, 700);
       this.juice.trauma = Math.min(1, this.juice.trauma + 0.35);
-      escapeSound();
+      smokeSound();
     } else if (e.type === 'bonus') {
       const p = toScreen(L, e.x, e.y);
       this.juice.feedback('large', p.x, p.y, INK.gold);

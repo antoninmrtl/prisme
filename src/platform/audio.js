@@ -1,6 +1,15 @@
 // Sons synthétisés (WebAudio), aucun fichier. Chaque rebond monte d'une note dans une gamme pentatonique.
 const PENTA = [0, 2, 4, 7, 9];
 let ctx = null, master = null, hum = null;
+// Son coupé ou non, retenu d'une partie à l'autre (try/catch : localStorage peut être refusé).
+let muted = false;
+try { muted = localStorage.getItem('prisme.muet') === '1'; } catch { /* ignoré */ }
+export const isMuted = () => muted;
+export function setMuted(on) {
+  muted = on;
+  try { localStorage.setItem('prisme.muet', on ? '1' : '0'); } catch { /* ignoré */ }
+  if (master) master.gain.value = on ? 0 : 0.45;
+}
 
 /** À appeler dans un geste du joueur (iOS n'autorise le son qu'après un toucher). */
 export function unlockAudio() {
@@ -9,7 +18,7 @@ export function unlockAudio() {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       ctx = new AC();
-      master = ctx.createGain(); master.gain.value = 0.45; master.connect(ctx.destination);
+      master = ctx.createGain(); master.gain.value = muted ? 0 : 0.45; master.connect(ctx.destination);
     }
     if (ctx.state === 'suspended') ctx.resume();
   } catch { ctx = null; }
@@ -56,3 +65,13 @@ export function setHum(level) {
 
 /** Petit carillon d'annonce (mur doré, éventail, vie). */
 export function chime(k = 0) { [0, 2, 4].forEach((s, i) => blip(note(s + 5 + k), { type: 'sine', vol: 0.12, dur: 0.35, bend: 1, delay: i * 0.07 })); }
+
+/** Surchauffe : sifflement qui descend, comme du métal qui refroidit. */
+export function overheatSound() {
+  blip(1400, { type: 'sawtooth', vol: 0.05, dur: 0.5, bend: 0.3 });
+  blip(700, { type: 'square', vol: 0.04, dur: 0.4, bend: 0.4, delay: 0.05 });
+}
+/** Gemme fumée : coup sourd et grave. */
+export function smokeSound() { blip(95, { type: 'sine', vol: 0.4, dur: 0.45, bend: 0.5 }); blip(60, { type: 'triangle', vol: 0.25, dur: 0.6, bend: 0.8, delay: 0.04 }); }
+/** Le rayon se rallume : petite montée claire. */
+export function beamBackSound() { [0, 4].forEach((s, i) => blip(note(s + 7), { type: 'sine', vol: 0.1, dur: 0.18, bend: 1.05, delay: i * 0.06 })); }

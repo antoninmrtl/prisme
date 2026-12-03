@@ -97,5 +97,17 @@ Le laser fixe meurt en ~40 s avec 25 à 300 fois moins de points.
 Simulation (60 parties) : ne rien faire 31 s ; balayer 35 s ; tout droit 3 424 pts en 61 s ; laser fixe au mieux 13 654 pts en 45 s ; frétiller 11 000 à 24 000 pts en ~50 s ; rebonds 984 000 à 1 024 000 pts en 162-169 s.
 À surveiller : viser tout droit lentement fait chauffer le miroir (6,6 surchauffes par partie) ; si Antonin trouve ça injuste, monter HEAT_START.
 
+## v0.5 (2026-12-03) : 2e testeur critique (Sonnet, 7/10, les 8 corrections v0.4 confirmées)
+- Surchauffe qui punissait le débutant → pas de chauffe avant 15 s ; chauffe après 3 s immobile, rayon éteint 2,5 s plus tard.
+- Frétillement → « immobile » = rester dans une fourchette de 15° (qui se resserre de 10°/s) : frétiller chauffe aussi.
+- Scores délirants (jusqu'à 1 million) → enfilade plafonnée à ×8.
+- Son : bouton « Son : oui/non » sur la carte (touche M), retenu d'une partie à l'autre ; pause avec P ou Échap, et quand la fenêtre perd le focus.
+- Sons distincts : surchauffe (sifflement), fumée (coup sourd), rayon qui se rallume (petite montée).
+- PC 16:9 : côtés en vitrail décoratif pâle, cartes d'amélioration plus larges et plus lisibles.
+- Début plus vivant : apparitions 1,2 s, vitesse 50. Carte de fin : « meilleur coup ×16 ». Plus de ×5 qui reste affiché à la fin.
+Pas fait : objectif du jour, partage (idées du testeur pour la rejouabilité).
+
+Simulation (60 parties) : ne rien faire 25 s ; tout droit 4 690 pts en 56 s ; laser fixe ou frétillement au mieux ~30 000 pts en ~45 s ; rebonds 344 000 à 1 051 000 pts en 109-158 s.
+
 ## Résultat
 RÉSULTAT : (à remplir après les 10 parties d'Antonin)

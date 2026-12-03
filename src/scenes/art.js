@@ -14,6 +14,7 @@ export const spectrumText = (p) => TEXT_SPECTRUM[Math.min(5, p)];
 export function drawField(g, L, cfg, hot, now, danger) {
   const u = L.u;
   g.clear();
+  drawSides(g, L);
   g.fillStyle(INK.glass, 1).fillRect(L.fx, L.fy, L.fw, L.fh);
   for (let i = 0; i < 2; i++) {
     const w = L.fw * 0.22, x = L.fx + ((now / (90 + 40 * i) + i * 0.5 * L.fw) % (L.fw + L.fh)) - L.fh * 0.6;
@@ -42,6 +43,21 @@ export function drawField(g, L, cfg, hot, now, danger) {
   const y = toScreen(L, 0, cfg.ESCAPE_Y).y;
   g.fillStyle(INK.danger, danger > 0 ? 0.25 + 0.5 * danger : 0.06).fillRect(L.fx, y, L.fw, L.fy + L.fh - y);
   for (let x = L.fx + 6 * u; x < L.fx + L.fw - 6 * u; x += 14 * u) g.fillStyle(INK.danger, 0.8).fillRect(x, y - u, 7 * u, 2 * u);
+}
+
+/** En 16:9, les côtés vides deviennent un vitrail décoratif : carreaux pâles du spectre sertis de plomb. */
+function drawSides(g, L) {
+  const u = L.u, side = L.fx - 12 * u;
+  if (side < 40 * u) return;
+  const cell = 64 * u, y0 = L.hudY, y1 = L.fy + L.fh;
+  for (const [x0, x1] of [[L.fx - 12 * u - side, L.fx - 12 * u], [L.fx + L.fw + 12 * u, L.fx + L.fw + 12 * u + side]]) {
+    let k = 0;
+    for (let y = y0; y < y1; y += cell) for (let x = x0; x < x1; x += cell, k++) {
+      const w = Math.min(cell, x1 - x), h = Math.min(cell, y1 - y);
+      g.fillStyle(SPECTRUM[(k * 7 + Math.floor(y / cell)) % 6], 0.1).fillRect(x, y, w, h);
+      g.lineStyle(2 * u, INK.lead, 0.18).strokeRect(x, y, w, h);
+    }
+  }
 }
 
 /** Barre de plomb. */

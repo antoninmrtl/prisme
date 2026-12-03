@@ -40,15 +40,15 @@ export class UpgradeView {
   layout() {
     if (!this.visible) return;
     const L = this.scene.L, u = L.u, cx = L.fx + L.fw / 2;
-    const wide = L.cw > L.ch; // paysage : côte à côte
-    const cw = wide ? Math.min(L.fw * 0.46, 260 * u) : Math.min(L.fw * 0.86, 320 * u);
+    const wide = L.cw > L.ch; // paysage : côte à côte, et les cartes peuvent déborder sur les côtés décorés
+    const cw = wide ? Math.min(L.w * 0.22, 300 * u) : Math.min(L.fw * 0.86, 320 * u);
     const ch = Math.max(96 * u, Math.min(130 * u, L.fh * 0.17));
     const gap = 14 * u, top = L.fy + L.fh * 0.3;
-    this.title.setFontSize(`${Math.round(Math.min(22, L.fw / u / 16) * u)}px`).setPosition(cx, top - 30 * u).setVisible(true);
+    this.title.setFontSize(`${Math.round(Math.min(22, L.fw / u / 16) * u)}px`).setPosition(cx, top - 38 * u).setVisible(true);
     this.cards.forEach((c, i) => {
       c.box = wide ? { x: cx - cw - gap / 2 + i * (cw + gap), y: top, w: cw, h: ch } : { x: cx - cw / 2, y: top + i * (ch + gap), w: cw, h: ch };
-      c.name.setFontSize(`${Math.round(20 * u)}px`).setWordWrapWidth(cw * 0.9).setVisible(!!c.id);
-      c.desc.setFontSize(`${Math.round(15 * u)}px`).setWordWrapWidth(cw * 0.88).setVisible(!!c.id);
+      c.name.setFontSize(`${Math.round((wide ? 22 : 20) * u)}px`).setWordWrapWidth(cw * 0.9).setVisible(!!c.id);
+      c.desc.setFontSize(`${Math.round((wide ? 17 : 15) * u)}px`).setWordWrapWidth(cw * 0.88).setVisible(!!c.id);
     });
     this.draw();
   }
