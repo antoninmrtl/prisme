@@ -45,7 +45,9 @@ export class PlayScene extends Phaser.Scene {
     this.tVersion = txt(40, { color: INK.softCss }).setOrigin(1, 1).setText(`v${VERSION}`).setAlpha(0.7);
 
     this.input.on('pointerdown', (p) => this.onDown(p));
-    this.input.on('pointermove', (p) => this.aimAt(p));
+    this.input.on('pointermove', (p) => { if (!this.g.choice && !this.paused) this.aimAt(p); });
+    // portail : onglet caché → pause, un tap pour reprendre
+    document.addEventListener('visibilitychange', () => { if (document.hidden && this.state === 'play') this.setPaused(true); });
     this.input.keyboard?.on('keydown-SPACE', () => this.onDown(null));
     this.input.keyboard?.on('keydown-D', () => this.onDown(null, true));
     this.input.keyboard?.on('keydown-ONE', () => this.choose(0));
@@ -75,7 +77,7 @@ export class PlayScene extends Phaser.Scene {
     this.tTap.setFontSize(fs(20)).setPosition(cx, this.btnPlay.y + this.btnPlay.h / 2);
     this.tDaily.setFontSize(fs(16)).setPosition(cx, this.btnDaily.y + this.btnDaily.h / 2);
     this.tHint.setFontSize(fs(15)).setPosition(cx, L.fy + L.fh * 0.74).setWordWrapWidth(L.fw * 0.86);
-    this.tBonus.setFontSize(fs(13)).setPosition(L.fx + 10 * u, L.fy + 12 * u);
+    this.tBonus.setFontSize(fs(15)).setPosition(L.fx + 10 * u, L.fy + 12 * u);
     this.upg?.layout();
     this.tVersion.setFontSize(fs(11)).setPosition(w - 6 * u, h - 4 * u);
     this.drawCard();
@@ -121,6 +123,7 @@ export class PlayScene extends Phaser.Scene {
 
   start(daily) {
     this.upg.hide();
+    this.paused = false;
     this.daily = daily;
     this.g = createGame(daily ? makeRng(dailySeed()) : Math.random, CONFIG);
     this.shown = 0;
@@ -135,7 +138,8 @@ export class PlayScene extends Phaser.Scene {
   // ---------- entrées ----------
   onDown(p, forceDaily = false) {
     unlockAudio();
-    if (p) this.aimAt(p);
+    if (this.state === 'play' && this.paused) { this.setPaused(false); return; }
+    if (p && !this.g.choice) this.aimAt(p); // le tap sur une carte ne fait pas tourner le miroir
     if (this.state === 'play') {
       if (this.g.choice && p) { const id = this.upg.pick(p); if (id) this.choose(this.g.choice.indexOf(id)); }
       return;
@@ -157,7 +161,7 @@ export class PlayScene extends Phaser.Scene {
     const real = Math.min(delta / 1000, 0.05);
     const g = this.g;
     if (this.state === 'play') {
-      for (const e of step(g, real * this.juice.timeScale(now), this.want)) this.onEvent(e);
+      if (!this.paused) for (const e of step(g, real * this.juice.timeScale(now), this.want)) this.onEvent(e);
       setHum(Math.min(3, g.targets.filter((t) => t.charge > 0).length));
     } else setHum(0);
     this.shown += (g.score - this.shown) * Math.min(1, real * 12);
@@ -176,11 +180,18 @@ export class PlayScene extends Phaser.Scene {
     this.gObj.clear();
     for (const b of g.blocks) drawBlock(this.gObj, L, b);
     for (const t of g.targets) drawTarget(this.gObj, L, CONFIG, t, now);
-    drawBeam(this.gBeam, L, CONFIG, this.state === 'title' ? [] : g.beam, g.aim, now, g.heat, g.t < g.offUntil);
+    drawBeam(this.gBeam, L, CONFIG, this.state === 'title' || g.choice ? [] : g.beam, g.aim, now, g.heat, g.t < g.offUntil);
     this.drawBonuses();
     this.upg.draw();
     this.gHud.clear();
     drawLives(this.gHud, L, L.fx + L.fw / 2 + 20 * L.u, L.hudY + L.hudH / 2, g.lives, Math.max(CONFIG.LIVES, g.lives));
+  }
+
+  /** Pause (onglet caché) : rien ne bouge jusqu'au prochain tap. */
+  setPaused(on) {
+    this.paused = on;
+    this.tweens.killTweensOf(this.tHint);
+    this.tHint.setText(on ? 'Pause : touche pour reprendre' : '').setAlpha(on ? 1 : 0);
   }
 
   /** Touche une carte d'amélioration (0 ou 1) et relance le jeu. */
@@ -197,6 +208,8 @@ export class PlayScene extends Phaser.Scene {
     const { L, g } = this, u = L.u, h = this.gHud;
     const act = this.state === 'play' ? Object.entries(g.bonus).filter(([, until]) => until > g.t) : [];
     this.tBonus.setText(act.map(([k]) => BONUSES[k].name).join('\n'));
+    if (act.length) h.fillStyle(0xffffff, 0.85).fillRoundedRect(this.tBonus.x - 6 * u, this.tBonus.y - 4 * u, Math.max(this.tBonus.width, 70 * u) + 12 * u, this.tBonus.height + 10 * u, 6 * u)
+      .lineStyle(2 * u, INK.lead, 1).strokeRoundedRect(this.tBonus.x - 6 * u, this.tBonus.y - 4 * u, Math.max(this.tBonus.width, 70 * u) + 12 * u, this.tBonus.height + 10 * u, 6 * u);
     act.forEach(([k, until], i) => {
       const left = (until - g.t) / (BONUSES[k].time * g.mods.bonusTime), y = this.tBonus.y + (i + 1) * this.tBonus.height / act.length - 2 * u;
       h.fillStyle(INK.gold, 1).fillRect(this.tBonus.x, y, 70 * u * left, 3 * u);

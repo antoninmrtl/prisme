@@ -84,5 +84,18 @@ Simulation (60 parties, robot qui prend toujours la 1re carte) :
 | Rebonds + sauver les basses | 599 090 | 142 s |
 Le laser fixe meurt en ~40 s avec 25 à 300 fois moins de points.
 
+## v0.4 (2026-12-03) : corrections du testeur critique (Sonnet, 7/10)
+1. Début trop dur → vitesse de départ 40 (au lieu de 50), apparitions 1,7 s, 1re amélioration à 20 s.
+2. Surchauffe contournable en frétillant de 7° → « immobile » = moins de 25° parcourus sur ~1,5 s.
+3. Partie du jour qui divergeait après le 1er bonus → deux hasards : apparitions (même pour tous) et bonus/cartes.
+4. « Vitre neuve » proposée avec les vies pleines → plus proposée dans ce cas.
+5. Le tap sur une carte faisait tourner le miroir → plus maintenant.
+6. Bonus actifs peu lisibles → 15 px dans un cartouche blanc.
+7. Pendant le choix, le rayon disparaît (on voit que le jeu est arrêté).
+8. Onglet caché → pause, un tap pour reprendre.
+
+Simulation (60 parties) : ne rien faire 31 s ; balayer 35 s ; tout droit 3 424 pts en 61 s ; laser fixe au mieux 13 654 pts en 45 s ; frétiller 11 000 à 24 000 pts en ~50 s ; rebonds 984 000 à 1 024 000 pts en 162-169 s.
+À surveiller : viser tout droit lentement fait chauffer le miroir (6,6 surchauffes par partie) ; si Antonin trouve ça injuste, monter HEAT_START.
+
 ## Résultat
 RÉSULTAT : (à remplir après les 10 parties d'Antonin)

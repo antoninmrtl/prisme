@@ -12,9 +12,9 @@ export const UPGRADES = [
 
 /** Deux améliorations au hasard parmi celles qui ne sont pas au maximum. */
 export function offerUpgrades(g) {
-  const pool = UPGRADES.filter((u) => (g.taken[u.id] || 0) < u.max);
+  const pool = UPGRADES.filter((u) => (g.taken[u.id] || 0) < u.max && !(u.id === 'life' && g.lives >= g.cfg.LIVES_MAX));
   const out = [];
-  while (out.length < 2 && pool.length) out.push(pool.splice(Math.floor(g.rng() * pool.length), 1)[0].id);
+  while (out.length < 2 && pool.length) out.push(pool.splice(Math.floor(g.luck() * pool.length), 1)[0].id);
   return out;
 }
 

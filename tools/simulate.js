@@ -33,6 +33,8 @@ const strategies = {
 };
 // le « laser fixe » de la capture d'Antonin : on essaie plusieurs angles et on garde le meilleur
 for (const a of [20, 35, 50, 130, 145, 160]) strategies[`Laser fixe ${a}°`] = () => a;
+// frétillement : laser fixe qui bouge de ±4° toutes les 0,2 s pour éviter la surchauffe
+for (const a of [20, 160]) strategies[`Frétiller autour de ${a}°`] = (g) => a + (Math.floor(g.t / 0.2) % 2 ? 4 : -4);
 
 function play(name, seed, react) {
   const g = createGame(makeRng(seed), CONFIG);

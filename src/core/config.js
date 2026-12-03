@@ -13,8 +13,8 @@ export const CONFIG = {
   ESCAPE_Y: 880,              // une cible qui passe cette ligne s'échappe : une vie en moins
   LIVES: 3,
 
-  SPAWN_START: 1.5, SPAWN_END: 0.5,  // s entre deux cibles, de la 1re seconde à RAMP secondes
-  SPEED_START: 50, SPEED_END: 140,  // vitesse de chute des cibles
+  SPAWN_START: 1.7, SPAWN_END: 0.5,  // s entre deux cibles, de la 1re seconde à RAMP secondes
+  SPEED_START: 40, SPEED_END: 140,  // vitesse de chute des cibles
   DRIFT: 40,                         // dérive latérale max
   RAMP: 120,                         // s pour passer de START à END
 
@@ -35,9 +35,10 @@ export const CONFIG = {
 
   // Surchauffe : un miroir qui ne bouge pas de plus de HEAT_DEG pendant HEAT_START s chauffe ;
   // plein au bout de HEAT_TIME s de plus → le rayon s'éteint OVERHEAT_OFF s. (Empêche le « laser fixe ».)
-  HEAT_DEG: 6, HEAT_START: 1.2, HEAT_TIME: 1.8, HEAT_COOL: 0.7, OVERHEAT_OFF: 1.6,
+  // « Immobile » = moins de HEAT_DEG degrés parcourus sur ~1,5 s (un frétillement ne suffit pas).
+  HEAT_DEG: 25, HEAT_START: 1.2, HEAT_TIME: 1.8, HEAT_COOL: 0.7, OVERHEAT_OFF: 1.6,
   SMOKE_OFF: 1.4,             // gemme fumée brisée : rayon éteint 1,4 s et série perdue
   SHARD_SPEED: 170,           // vitesse des éclats d'une gemme double
   WIDE_EXTRA: 22, BONUS_BOUNCE: 2, SLOW: 0.5, // effets des bonus
-  UPGRADE_FROM: 25, UPGRADE_EVERY: 30,        // choix d'une amélioration
+  UPGRADE_FROM: 20, UPGRADE_EVERY: 30,        // choix d'une amélioration
 };

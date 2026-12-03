@@ -19,14 +19,17 @@ const lerp = (a, b, k) => a + (b - a) * Math.min(1, Math.max(0, k));
 export const WALLS = ['left', 'right', 'top'];
 
 export function createGame(rng, cfg) {
+  // deux hasards : `rng` pour les apparitions (identiques pour tous en Partie du jour),
+  // `luck` pour les bonus et les cartes (ils dépendent de ce que fait le joueur)
+  const luck = makeRng(Math.floor(rng() * 4294967296));
   return {
-    cfg, rng, t: 0, score: 0, lives: cfg.LIVES, over: false,
+    cfg, rng, luck, t: 0, score: 0, lives: cfg.LIVES, over: false,
     aim: 90, nextId: 1, spawnIn: 0.4, blockIn: cfg.BLOCK_FROM,
     targets: [], blocks: [], beam: [], destroyed: 0, best: 0,
     mult: 1, lastKill: -99, bestMult: 1,
     hot: null, hotUntil: 0, hotIn: cfg.HOT_FROM,
     goldAt: -99, prismIn: cfg.PRISM_FROM, fanUntil: 0, waveIn: cfg.WAVE_FROM,
-    heat: 0, still: 0, anchor: 90, offUntil: 0, overheats: 0, smokes: 0,
+    heat: 0, still: 0, travel: 99, prevAim: 90, offUntil: 0, overheats: 0, smokes: 0,
     bonus: { wide: 0, slow: 0, bounce: 0, frost: 0 },
     mods: { charge: 1, maxBounce: cfg.MAX_BOUNCE, streakMax: cfg.STREAK_MAX, streakGap: cfg.STREAK_GAP, bonusTime: 1, heat: 1, hotFor: 1 },
     taken: {}, choice: null, upgradeIn: cfg.UPGRADE_FROM,
@@ -58,7 +61,9 @@ export function step(g, dt, want) {
   g.aim += Math.max(-maxD, Math.min(maxD, w - g.aim));
 
   // surchauffe : miroir immobile → il chauffe, puis le rayon s'éteint
-  if (Math.abs(g.aim - g.anchor) > cfg.HEAT_DEG) { g.anchor = g.aim; g.still = 0; } else g.still += dt;
+  g.travel = g.travel * Math.exp(-dt / 1.5) + Math.abs(g.aim - g.prevAim);
+  g.prevAim = g.aim;
+  if (g.travel < cfg.HEAT_DEG) g.still += dt; else g.still = Math.max(0, g.still - 2 * dt);
   const frozen = g.t < g.bonus.frost || g.t < g.offUntil;
   if (!frozen && g.still > cfg.HEAT_START) g.heat += (dt / cfg.HEAT_TIME) * g.mods.heat;
   else g.heat = Math.max(0, g.heat - cfg.HEAT_COOL * dt);
@@ -142,7 +147,7 @@ export function step(g, dt, want) {
     if (tg.kind === 'prism') { g.fanUntil = g.t + cfg.FAN_FOR; ev.push({ type: 'fan', x: tg.x, y: tg.y }); }
     if (tg.kind === 'split') for (const s of [-1, 1]) spawn(g, 'shard', { x: tg.x + s * 14, y: tg.y, vx: s * cfg.SHARD_SPEED, vy: cfg.SHARD_SPEED * 0.8 });
     if (tg.kind === 'bonus') {
-      const keys = Object.keys(BONUSES), key = keys[Math.floor(rng() * keys.length)];
+      const keys = Object.keys(BONUSES), key = keys[Math.floor(g.luck() * keys.length)];
       g.bonus[key] = g.t + BONUSES[key].time * g.mods.bonusTime;
       ev.push({ type: 'bonus', key, x: tg.x, y: tg.y });
     }
