@@ -13,12 +13,23 @@ export const CONFIG = {
   ESCAPE_Y: 880,              // une cible qui passe cette ligne s'échappe : une vie en moins
   LIVES: 3,
 
-  SPAWN_START: 1.5, SPAWN_END: 0.6, // s entre deux cibles, de la 1re seconde à RAMP secondes
-  SPEED_START: 50, SPEED_END: 120,  // vitesse de chute des cibles
+  SPAWN_START: 1.5, SPAWN_END: 0.42, // s entre deux cibles, de la 1re seconde à RAMP secondes
+  SPEED_START: 50, SPEED_END: 140,  // vitesse de chute des cibles
   DRIFT: 40,                         // dérive latérale max
-  RAMP: 120,                         // s pour passer de START à END
+  RAMP: 100,                         // s pour passer de START à END
 
   BLOCK_EVERY: 3.5,           // s entre deux barres grises (elles arrêtent le rayon)
   BLOCK_W: 170, BLOCK_H: 26,
   BLOCK_FROM: 6,              // première barre après 6 s
+
+  // Série : chaque destruction avec rebond, moins de STREAK_GAP s après la précédente, monte le multiplicateur
+  STREAK_GAP: 2.5, STREAK_MAX: 5,
+  // Mur brillant : un mur (gauche, droite ou haut) brille ; un rebond dessus compte double (1 fois par rayon)
+  HOT_EVERY: 15, HOT_FOR: 8, HOT_FROM: 10,
+  // Cible dorée : détruite avec 2 rebonds ou plus, elle rend une vie
+  GOLD_CHANCE: 1 / 14, GOLD_GAP: 30, GOLD_SLOW: 0.7, LIVES_MAX: 4, GOLD_MIN_BOUNCE: 2,
+  // Cristal-prisme : détruit, il ouvre le rayon en éventail de 3 branches
+  PRISM_EVERY: 30, PRISM_FROM: 20, FAN_FOR: 5, FAN_SPREAD: 14,
+  // Banc : une ligne de cibles arrive d'un coup
+  WAVE_EVERY: 25, WAVE_FROM: 30, WAVE_N: 5, WAVE_GAP: 100, WAVE_SLOW: 0.75,
 };

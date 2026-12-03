@@ -43,5 +43,27 @@ Couleur du rayon par rebond (blanc, cyan, violet, rose, or), halo qui pulse, cib
 - Mise en page à 320×568, 390×844 et 1280×720 : aucun texte hors du terrain ni de l'écran.
 - Pas encore testé au doigt sur un vrai iPhone.
 
+## v0.2 (2026-12-03) : 6 fonctionnalités d'un testeur d'idées + visuel
+Le testeur d'idées (agent Sonnet) a proposé 10 idées ; codées : ses 6 premières.
+| Fonctionnalité | Règle |
+|---|---|
+| Série | chaque gemme brisée avec rebond, moins de 2,5 s après la précédente : multiplicateur +1 (×5 max). Un tir tout droit le remet à ×1, une évasion le divise par 2 |
+| Mur doré | toutes les 15 s, un mur (gauche, droit ou haut) devient doré 8 s : un rebond dessus compte double (×4) |
+| Gemme dorée | 1 sur 14 (au plus une par 30 s), plus lente : brisée avec 2 rebonds ou plus, elle rend une vie (4 max) |
+| Partie du jour | même suite de gemmes pour tout le monde ce jour-là (graine AAAAMMJJ), record du jour séparé |
+| Rangée | toutes les 25 s (après 30 s), 5 gemmes alignées tombent ensemble, plus lentement |
+| Cristal-prisme | toutes les 30 s, un triangle violet : brisé, il ouvre le rayon en éventail de 3 branches pendant 5 s |
+
+Simulation refaite, avec la difficulté qui monte plus vite (apparitions 0,42 s, vitesse 140, en 100 s) pour garder des parties de 1 à 3 min :
+| Stratégie | Score moyen | Durée |
+|---|---|---|
+| Ne rien faire | 403 | 26 s |
+| Balayer sans viser | 1 475 | 29 s |
+| Viser tout droit | 5 375 | 74 s |
+| Chercher les rebonds | 208 903 | 115 s |
+| Rebonds + sauver les basses | 256 066 | 131 s |
+Les rebonds gagnent toujours (×40). Visuel : voir `DA.md` (vitrail en plein jour, rayon en ruban de verre serti de plomb).
+Vérifié : les 6 fonctionnalités se déclenchent dans une partie scriptée, la Partie du jour est identique d'une partie à l'autre, carte titre/fin et boutons de 44 px dans l'écran à 320×568, 390×844 et 1280×720, aucune erreur. Le rendu en mouvement n'a pas pu être capturé (aperçu en arrière-plan) : à regarder en jouant.
+
 ## Résultat
 RÉSULTAT : (à remplir après les 10 parties d'Antonin)

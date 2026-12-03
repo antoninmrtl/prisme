@@ -53,3 +53,6 @@ export function setHum(level) {
   hum.g.gain.setTargetAtTime(level > 0 ? 0.05 : 0, t, 0.05);
   hum.o.frequency.setTargetAtTime(110 + 40 * level, t, 0.05);
 }
+
+/** Petit carillon d'annonce (mur doré, éventail, vie). */
+export function chime(k = 0) { [0, 2, 4].forEach((s, i) => blip(note(s + 5 + k), { type: 'sine', vol: 0.12, dur: 0.35, bend: 1, delay: i * 0.07 })); }

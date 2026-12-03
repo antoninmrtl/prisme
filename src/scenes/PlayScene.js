@@ -1,108 +1,136 @@
-// Scène de jeu : dessin (formes simples), entrées et écrans titre / fin. Les règles vivent dans src/core.
+// Scène de jeu : entrées, écrans titre / fin, réactions aux événements. Règles : src/core ; dessin : art.js.
 import { CONFIG } from '../core/config.js';
-import { createGame, step } from '../core/rules.js';
+import { createGame, step, makeRng, dailySeed } from '../core/rules.js';
 import { computeLayout, toScreen, toWorld } from './layout.js';
 import { Juice } from './effects.js';
+import { FONT, INK, SPECTRUM, spectrumText, drawField, drawBlock, drawTarget, drawBeam, drawLives } from './art.js';
 import { VERSION } from '../platform/version.js';
 import { loadBest, saveBest } from '../platform/storage.js';
-import { unlockAudio, killSound, escapeSound, overSound, setHum } from '../platform/audio.js';
+import { unlockAudio, killSound, escapeSound, overSound, setHum, chime } from '../platform/audio.js';
 
-const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
-// Couleur du rayon selon le nombre de rebonds : blanc, cyan, violet, rose, or.
-const BEAM = [0xf2f2f2, 0x5ee0ff, 0xa98bff, 0xff5fc8, 0xffd23f];
-const css = (c) => `#${c.toString(16).padStart(6, '0')}`;
+const WALL_NAME = { left: 'gauche', right: 'droit', top: 'du haut' };
 
 export class PlayScene extends Phaser.Scene {
   constructor() { super('play'); }
 
   create() {
     this.state = 'title';
+    this.daily = false;
     this.g = createGame(Math.random, CONFIG);
     this.want = 90;
-    this.best = loadBest();
     this.canRestartAt = 0;
-    this.shown = 0; // score affiché (monte doucement)
+    this.shown = 0;
+    this.escapeFlash = -1e9;
 
     this.gField = this.add.graphics().setDepth(0);
     this.gObj = this.add.graphics().setDepth(5);
-    this.gBeam = this.add.graphics().setDepth(10).setBlendMode(Phaser.BlendModes.ADD);
+    this.gBeam = this.add.graphics().setDepth(10);
+    this.gHud = this.add.graphics().setDepth(30);
     this.juice = new Juice(this);
-    const txt = (depth, style = {}) => this.add.text(0, 0, '', { fontFamily: FONT, color: '#f2f2f2', ...style }).setDepth(depth);
-    this.tScore = txt(30, { fontStyle: '800' }).setOrigin(0, 0.5);
-    this.tBest = txt(30, { fontStyle: '600', color: '#9a9ca3' }).setOrigin(1, 0.5);
-    this.tTitle = txt(40, { fontStyle: '900', align: 'center' }).setOrigin(0.5);
-    this.tBody = txt(40, { fontStyle: '600', align: 'center', color: '#c9cbd1', lineSpacing: 6 }).setOrigin(0.5);
-    this.tTap = txt(40, { fontStyle: '800', color: '#5ee0ff' }).setOrigin(0.5);
-    this.tHint = txt(15, { fontStyle: '600', align: 'center', color: '#c9cbd1' }).setOrigin(0.5).setAlpha(0);
-    this.veil = this.add.graphics().setDepth(35); // voile derrière les écrans titre et fin
-    this.tVersion = txt(40, { color: '#6b6d75' }).setOrigin(1, 1).setText(`v${VERSION}`);
+    const txt = (depth, style = {}) => this.add.text(0, 0, '', { fontFamily: FONT, fontStyle: '600', color: INK.leadCss, ...style }).setDepth(depth);
+    this.tScore = txt(30).setOrigin(0, 0.5);
+    this.tMult = txt(30).setOrigin(0, 0.5);
+    this.tBest = txt(30, { color: INK.softCss }).setOrigin(1, 0.5);
+    this.card = this.add.graphics().setDepth(38);
+    this.tTitle = txt(40, { align: 'center' }).setOrigin(0.5);
+    this.tBody = txt(40, { align: 'center', color: INK.softCss, lineSpacing: 4 }).setOrigin(0.5);
+    this.tTap = txt(40, { color: '#ffffff' }).setOrigin(0.5);
+    this.tDaily = txt(40).setOrigin(0.5);
+    this.tHint = txt(15, { align: 'center', stroke: '#eef2f6', strokeThickness: 6 }).setOrigin(0.5).setAlpha(0);
+    this.tVersion = txt(40, { color: INK.softCss }).setOrigin(1, 1).setText(`v${VERSION}`).setAlpha(0.7);
 
     this.input.on('pointerdown', (p) => this.onDown(p));
     this.input.on('pointermove', (p) => this.aimAt(p));
     this.input.keyboard?.on('keydown-SPACE', () => this.onDown(null));
+    this.input.keyboard?.on('keydown-D', () => this.onDown(null, true));
     this.scale.on('resize', () => this.relayout());
     this.relayout();
-    this.showTitle();
+    this.showCard();
   }
 
   relayout() {
     const { width: w, height: h } = this.scale;
     const L = (this.L = computeLayout(w, h, CONFIG));
-    const u = L.u, cx = L.fx + L.fw / 2;
-    const fs = (px) => `${Math.round(px * u)}px`;
-    const big = Math.min(L.fw / L.u / 6, 56);
-    this.tScore.setFontSize(fs(26)).setPosition(L.fx + 4 * u, L.hudY + L.hudH / 2);
-    this.tBest.setFontSize(fs(15)).setPosition(L.fx + L.fw - 4 * u, L.hudY + L.hudH / 2);
-    this.tTitle.setFontSize(fs(big)).setPosition(cx, L.fy + L.fh * 0.3);
-    this.tBody.setFontSize(fs(Math.min(17, big * 0.36))).setPosition(cx, L.fy + L.fh * 0.47).setWordWrapWidth(L.fw * 0.86);
-    this.tTap.setFontSize(fs(Math.min(20, big * 0.42))).setPosition(cx, L.fy + L.fh * 0.64);
-    this.tHint.setFontSize(fs(14)).setPosition(cx, L.fy + L.fh * 0.6).setWordWrapWidth(L.fw * 0.86);
-    this.veil.clear().fillStyle(0x1c1d21, 0.8).fillRoundedRect(L.fx + L.fw * 0.05, L.fy + L.fh * 0.2, L.fw * 0.9, L.fh * 0.53, 14 * u);
+    const u = L.u, cx = L.fx + L.fw / 2, fs = (px) => `${Math.round(px * u)}px`;
+    const cw = L.fw / u; // largeur du terrain en px CSS
+    const midY = L.hudY + L.hudH / 2;
+    this.tScore.setFontSize(fs(30)).setPosition(L.fx + 2 * u, midY);
+    this.tMult.setFontSize(fs(20)).setY(midY);
+    this.tBest.setFontSize(fs(15)).setPosition(L.fx + L.fw - 2 * u, midY);
+    // carte titre / fin, centrée dans le terrain
+    const cardW = Math.min(L.fw * 0.88, 330 * u), cardH = Math.min(L.fh * 0.6, 340 * u);
+    this.cardBox = { x: cx - cardW / 2, y: L.fy + L.fh * 0.42 - cardH / 2, w: cardW, h: cardH };
+    const B = this.cardBox, big = Math.min(54, cw / 6.5);
+    this.tTitle.setFontSize(fs(big)).setPosition(cx, B.y + B.h * 0.16);
+    this.tBody.setFontSize(fs(Math.min(17, cw / 19))).setPosition(cx, B.y + B.h * 0.43).setWordWrapWidth(B.w * 0.9);
+    this.btnPlay = { x: B.x + B.w * 0.1, y: B.y + B.h * 0.64, w: B.w * 0.8, h: Math.max(44 * u, B.h * 0.13) };
+    this.btnDaily = { x: B.x + B.w * 0.1, y: B.y + B.h * 0.82, w: B.w * 0.8, h: Math.max(44 * u, B.h * 0.12) };
+    this.tTap.setFontSize(fs(20)).setPosition(cx, this.btnPlay.y + this.btnPlay.h / 2);
+    this.tDaily.setFontSize(fs(16)).setPosition(cx, this.btnDaily.y + this.btnDaily.h / 2);
+    this.tHint.setFontSize(fs(15)).setPosition(cx, L.fy + L.fh * 0.74).setWordWrapWidth(L.fw * 0.86);
     this.tVersion.setFontSize(fs(11)).setPosition(w - 6 * u, h - 4 * u);
-    this.drawField();
+    this.drawCard();
   }
 
   // ---------- écrans ----------
-  showTitle() {
-    this.tTitle.setText('PRISME');
-    this.tBody.setText('Glisse le doigt : le rayon le suit.\nTiens-le sur une cible pour la détruire.\nChaque rebond sur un mur double les points.');
-    this.tTap.setText('Touche pour jouer');
-    this.blink();
-  }
-
-  showOver(record) {
-    this.tTitle.setText(record ? 'Record !' : 'Fini');
-    this.tBody.setText(`${this.g.score} points\n${this.g.destroyed} cibles · meilleur rebond ×${2 ** this.g.best}\nRecord : ${this.best}`);
-    this.tTap.setText('Touche pour rejouer');
-    this.tweens.killTweensOf(this.tHint);
-    this.tHint.setAlpha(0);
-    for (const t of [this.tTitle, this.tBody, this.tTap, this.veil]) t.setVisible(true);
-    this.tTitle.setScale(0.4);
+  showCard(record = false) {
+    const over = this.state === 'over';
+    const dayBest = loadBest(this.dayKey());
+    if (!over) {
+      this.tTitle.setText('Prisme');
+      this.tBody.setText('Glisse le doigt : le rayon le suit.\nTiens-le sur une gemme pour la briser.\nChaque rebond double les points.');
+      this.tTap.setText('Jouer');
+    } else {
+      const g = this.g;
+      this.tTitle.setText(record ? 'Record !' : this.daily ? 'Partie du jour' : 'Vitre brisée');
+      this.tBody.setText(`${g.score.toLocaleString('fr-FR')} points\n${g.destroyed} gemmes, série max ×${g.bestMult}\nrecord ${loadBest(this.daily ? this.dayKey() : undefined).toLocaleString('fr-FR')}`);
+      this.tTap.setText('Rejouer');
+      this.tweens.killTweensOf(this.tHint);
+      this.tHint.setAlpha(0);
+    }
+    this.tDaily.setText(dayBest ? `Partie du jour (record ${dayBest.toLocaleString('fr-FR')})` : 'Partie du jour');
+    for (const t of [this.tTitle, this.tBody, this.tTap, this.tDaily, this.card]) t.setVisible(true);
+    this.tTitle.setScale(0.5);
     this.tweens.add({ targets: this.tTitle, scale: 1, duration: 420, ease: 'Back.easeOut' });
-    this.blink();
   }
 
-  blink() {
-    this.tweens.killTweensOf(this.tTap);
-    this.tTap.setAlpha(1);
-    this.tweens.add({ targets: this.tTap, alpha: 0.35, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+  drawCard() {
+    const B = this.cardBox, u = this.L.u, g = this.card;
+    if (!B) return;
+    g.clear();
+    g.fillStyle(INK.lead, 1).fillRoundedRect(B.x + 4 * u, B.y + 5 * u, B.w, B.h, 8 * u); // ombre de plomb pleine
+    g.fillStyle(0xffffff, 1).fillRoundedRect(B.x, B.y, B.w, B.h, 8 * u);
+    g.lineStyle(3 * u, INK.lead, 1).strokeRoundedRect(B.x, B.y, B.w, B.h, 8 * u);
+    const P = this.btnPlay, D = this.btnDaily;
+    g.fillStyle(SPECTRUM[4], 1).fillRoundedRect(P.x, P.y, P.w, P.h, P.h / 2);
+    g.lineStyle(3 * u, INK.lead, 1).strokeRoundedRect(P.x, P.y, P.w, P.h, P.h / 2);
+    g.lineStyle(2.5 * u, INK.lead, 1).strokeRoundedRect(D.x, D.y, D.w, D.h, D.h / 2);
+    // petit prisme décoratif au-dessus du titre : un triangle de verre et ses trois couleurs
+    const cx = B.x + B.w / 2, ty = B.y + B.h * 0.035 + 2 * u;
+    [SPECTRUM[0], SPECTRUM[2], SPECTRUM[4]].forEach((c, i) => g.fillStyle(c, 1).fillRect(cx - 18 * u + i * 12 * u, ty, 12 * u, 4 * u));
   }
 
-  start() {
-    this.g = createGame(Math.random, CONFIG);
+  start(daily) {
+    this.daily = daily;
+    this.g = createGame(daily ? makeRng(dailySeed()) : Math.random, CONFIG);
     this.shown = 0;
     this.state = 'play';
-    for (const t of [this.tTitle, this.tBody, this.tTap, this.veil]) t.setVisible(false);
+    for (const t of [this.tTitle, this.tBody, this.tTap, this.tDaily, this.card]) t.setVisible(false);
     this.tHint.setText('Vise un mur : le rayon rebondit,\net chaque rebond double les points').setAlpha(1);
     this.tweens.add({ targets: this.tHint, alpha: 0, delay: 3500, duration: 800 });
   }
 
+  dayKey() { return `prisme.jour.${dailySeed()}`; }
+
   // ---------- entrées ----------
-  onDown(p) {
+  onDown(p, forceDaily = false) {
     unlockAudio();
     if (p) this.aimAt(p);
-    if (this.state === 'title') this.start();
-    else if (this.state === 'over' && this.time.now >= this.canRestartAt) this.start();
+    if (this.state === 'play') return;
+    if (this.state === 'over' && this.time.now < this.canRestartAt) return;
+    const D = this.btnDaily, onDaily = p && p.x >= D.x && p.x <= D.x + D.w && p.y >= D.y - 4 * this.L.u && p.y <= D.y + D.h + 8 * this.L.u;
+    // un tap n'importe où relance le même genre de partie ; le bouton « Partie du jour » lance celle du jour
+    this.start(forceDaily || onDaily ? true : this.state === 'over' ? this.daily : false);
   }
 
   aimAt(p) {
@@ -114,106 +142,82 @@ export class PlayScene extends Phaser.Scene {
   // ---------- boucle ----------
   update(now, delta) {
     const real = Math.min(delta / 1000, 0.05);
+    const g = this.g;
     if (this.state === 'play') {
-      for (const e of step(this.g, real * this.juice.timeScale(now), this.want)) this.onEvent(e);
-      const charging = this.g.targets.filter((t) => t.charge > 0).length;
-      setHum(Math.min(3, charging));
+      for (const e of step(g, real * this.juice.timeScale(now), this.want)) this.onEvent(e);
+      setHum(Math.min(3, g.targets.filter((t) => t.charge > 0).length));
     } else setHum(0);
-    this.shown += (this.g.score - this.shown) * Math.min(1, real * 12);
-    this.tScore.setText(String(Math.round(this.shown)));
-    this.tBest.setText(`record ${Math.max(this.best, this.state === 'play' ? 0 : this.g.score)}`);
+    this.shown += (g.score - this.shown) * Math.min(1, real * 12);
+    this.tScore.setText(Math.round(this.shown).toLocaleString('fr-FR'));
+    this.tMult.setText(g.mult > 1 ? `×${g.mult}` : '').setX(this.tScore.x + this.tScore.width + 8 * this.L.u).setColor(spectrumText(g.mult));
+    const best = loadBest(this.daily ? this.dayKey() : undefined);
+    this.tBest.setText(`${this.daily ? 'jour' : 'record'} ${best.toLocaleString('fr-FR')}`);
     this.juice.update(real);
-    this.drawObjects(now);
-    this.drawBeam(now);
+    this.draw(now);
+  }
+
+  draw(now) {
+    const { L, g } = this;
+    const danger = Math.max(0, 1 - (now - this.escapeFlash) / 450);
+    drawField(this.gField, L, CONFIG, g.t < g.hotUntil ? g.hot : null, now, danger);
+    this.gObj.clear();
+    for (const b of g.blocks) drawBlock(this.gObj, L, b);
+    for (const t of g.targets) drawTarget(this.gObj, L, CONFIG, t, now);
+    drawBeam(this.gBeam, L, CONFIG, this.state === 'title' ? [] : g.beam, g.aim, now);
+    this.gHud.clear();
+    drawLives(this.gHud, L, L.fx + L.fw / 2 + 20 * L.u, L.hudY + L.hudH / 2, g.lives, Math.max(CONFIG.LIVES, g.lives));
   }
 
   onEvent(e) {
-    const L = this.L;
+    const L = this.L, mid = (y) => toScreen(L, CONFIG.W / 2, y);
     if (e.type === 'kill') {
-      const p = toScreen(L, e.x, e.y);
-      this.juice.feedback(e.bounce >= 3 ? 'large' : e.bounce >= 1 ? 'medium' : 'small', p.x, p.y, BEAM[e.bounce]);
-      this.juice.pop(p.x, p.y, `+${e.points}`, css(BEAM[e.bounce]), 18 + 4 * e.bounce);
-      killSound(e.bounce);
-    } else if (e.type === 'volley' && e.count > 1) {
-      const p = toScreen(L, CONFIG.W / 2, CONFIG.H * 0.35);
-      this.juice.pop(p.x, p.y, `ENFILADE ×${2 ** (e.count - 1)}`, '#ffd23f', 26);
-      this.juice.feedback('large', p.x, p.y, 0xffd23f);
+      const p = toScreen(L, e.x, e.y), col = e.kind === 'gold' ? INK.gold : e.kind === 'prism' ? INK.amethyst : SPECTRUM[Math.min(5, e.bounce)];
+      this.juice.feedback(e.bounce >= 3 ? 'large' : e.bounce >= 1 ? 'medium' : 'small', p.x, p.y, col);
+      this.juice.burst(p.x, p.y, INK.blue, 4);
+      (this.volley ||= []).push(e);
+      killSound(e.bounce, this.volley.length - 1);
+    } else if (e.type === 'volley') {
+      // un seul texte par instant : le total, posé au milieu des gemmes brisées (plus de pile de « +800 »)
+      const v = this.volley || [], top = Math.max(...v.map((k) => k.bounce), 0);
+      const x = v.reduce((s, k) => s + k.x, 0) / (v.length || 1), y = v.reduce((s, k) => s + k.y, 0) / (v.length || 1);
+      const p = toScreen(L, x, Math.max(y, 90));
+      this.juice.pop(p.x, p.y, `+${e.points.toLocaleString('fr-FR')}`, spectrumText(top), 18 + 3 * Math.min(5, top) + (e.count > 1 ? 4 : 0));
+      if (e.count > 1) {
+        const q = mid(CONFIG.H * 0.3);
+        this.juice.pop(q.x, q.y, `Enfilade ×${2 ** (e.count - 1)}`, spectrumText(4), 28, 600);
+        this.juice.feedback('large', q.x, q.y, SPECTRUM[4]);
+      }
+      this.volley = [];
+    } else if (e.type === 'streak' && e.mult > 1) {
+      this.tweens.add({ targets: this.tMult, scale: { from: 1.6, to: 1 }, duration: 260, ease: 'Back.easeOut' });
     } else if (e.type === 'escape') {
       const p = toScreen(L, e.x, CONFIG.ESCAPE_Y);
-      this.juice.feedback('medium', p.x, p.y, 0xff4a4a);
+      this.juice.feedback('medium', p.x, p.y, INK.danger);
       this.juice.trauma = Math.min(1, this.juice.trauma + 0.3);
       this.escapeFlash = this.time.now;
       escapeSound();
+    } else if (e.type === 'life') {
+      const p = toScreen(L, e.x, e.y);
+      this.juice.pop(p.x, p.y - 30 * L.u, '+1 vie', INK.goldCss, 24, 600);
+      chime(0);
+    } else if (e.type === 'fan') {
+      const p = mid(CONFIG.H * 0.42);
+      this.juice.pop(p.x, p.y, 'Éventail : 3 rayons', '#6b3fcf', 24, 700);
+      this.juice.feedback('large', toScreen(L, e.x, e.y).x, toScreen(L, e.x, e.y).y, INK.amethyst);
+      chime(2);
+    } else if (e.type === 'hot') {
+      const p = mid(CONFIG.H * 0.62);
+      this.juice.pop(p.x, p.y, `Mur ${WALL_NAME[e.wall]} doré : rebond ×4`, INK.goldCss, 20, 900);
+      chime(1);
+    } else if (e.type === 'wave') {
+      const p = mid(CONFIG.H * 0.16);
+      this.juice.pop(p.x, p.y, 'Une rangée arrive : aligne-les', INK.leadCss, 20, 900);
     } else if (e.type === 'over') {
       this.state = 'over';
       this.canRestartAt = this.time.now + 700; // évite de relancer par un tap involontaire
-      const record = saveBest(this.g.score);
-      this.best = loadBest();
+      const record = saveBest(this.g.score, this.daily ? this.dayKey() : undefined);
       overSound();
-      this.showOver(record);
+      this.showCard(record);
     }
-  }
-
-  // ---------- dessin ----------
-  drawField() {
-    const { L } = this, g = this.gField, u = L.u;
-    g.clear();
-    g.fillStyle(0x26272c, 1).fillRect(L.fx, L.fy, L.fw, L.fh);
-    g.lineStyle(2 * u, 0x55575f, 1).strokeRect(L.fx, L.fy, L.fw, L.fh);
-    const y = toScreen(L, 0, CONFIG.ESCAPE_Y).y;
-    for (let x = L.fx + 4 * u; x < L.fx + L.fw; x += 14 * u) g.fillStyle(0x8a3a3a, 1).fillRect(x, y - u, 7 * u, 2 * u);
-  }
-
-  drawObjects(now) {
-    const { L } = this, g = this.gObj, u = L.u, s = L.scale;
-    g.clear();
-    // ligne d'évasion qui rougit quand une cible s'échappe
-    const flash = Math.max(0, 1 - (now - (this.escapeFlash || -1e9)) / 400);
-    if (flash > 0) { const y = toScreen(L, 0, CONFIG.ESCAPE_Y).y; g.fillStyle(0xff4a4a, flash * 0.5).fillRect(L.fx, y - 3 * u, L.fw, 6 * u); }
-    for (const b of this.g.blocks) {
-      const p = toScreen(L, b.x, b.y);
-      g.fillStyle(0x4a4c54, 1).fillRect(p.x, p.y, b.w * s, b.h * s);
-      g.fillStyle(0x5d6069, 1).fillRect(p.x, p.y, b.w * s, 3 * u);
-    }
-    const r = CONFIG.TARGET_R * s;
-    for (const t of this.g.targets) {
-      const p = toScreen(L, t.x, t.y), k = t.charge / CONFIG.CHARGE;
-      const col = k > 0 ? BEAM[t.bounce || 0] : 0xb8bac2;
-      const wob = k > 0 ? 1 + 0.08 * Math.sin(now / 30) * k : 1; // tremble pendant la charge
-      g.fillStyle(0x1c1d21, 1).fillCircle(p.x, p.y, r * wob);
-      g.lineStyle(2.5 * u, col, 1).strokeCircle(p.x, p.y, r * wob);
-      if (k > 0) { g.fillStyle(col, 0.85).fillCircle(p.x, p.y, r * 0.8 * k); }
-      if (t.y > CONFIG.ESCAPE_Y - 180) g.lineStyle(2 * u, 0xff4a4a, 0.5 + 0.5 * Math.sin(now / 90)).strokeCircle(p.x, p.y, r * 1.25);
-    }
-    // vies
-    for (let i = 0; i < CONFIG.LIVES; i++) {
-      const x = L.fx + L.fw / 2 + (i - 1) * 16 * u, y = L.hudY + L.hudH / 2;
-      g.fillStyle(i < this.g.lives ? 0xff5fc8 : 0x3a3b41, 1).fillCircle(x, y, 5 * u);
-    }
-  }
-
-  drawBeam(now) {
-    const { L } = this, g = this.gBeam, u = L.u;
-    g.clear();
-    const m = toScreen(L, CONFIG.MIRROR_X, CONFIG.MIRROR_Y);
-    const a = (this.g.aim * Math.PI) / 180;
-    const pulse = 1 + 0.15 * Math.sin(now / 45);
-    const line = (x1, y1, x2, y2, col) => {
-      g.lineStyle(14 * u * pulse, col, 0.12).lineBetween(x1, y1, x2, y2);
-      g.lineStyle(6 * u, col, 0.35).lineBetween(x1, y1, x2, y2);
-      g.lineStyle(2 * u, 0xffffff, 0.95).lineBetween(x1, y1, x2, y2);
-    };
-    line(L.fx, m.y, m.x, m.y, BEAM[0]); // le laser arrive du mur gauche
-    const segs = this.state === 'title' ? [] : this.g.beam;
-    for (const sg of segs) {
-      const p1 = toScreen(L, sg.x1, sg.y1), p2 = toScreen(L, sg.x2, sg.y2);
-      line(p1.x, p1.y, p2.x, p2.y, BEAM[sg.b]);
-      if (sg.b > 0) g.fillStyle(BEAM[sg.b], 0.9).fillCircle(p1.x, p1.y, 5 * u * pulse);
-    }
-    // le miroir : perpendiculaire à la bissectrice entre le laser entrant (vers la gauche) et le rayon sortant
-    const nx = Math.cos(a) - 1, ny = -Math.sin(a), n = Math.hypot(nx, ny) || 1;
-    const hx = (-ny / n) * 26 * u, hy = (nx / n) * 26 * u;
-    this.gObj.lineStyle(6 * u, 0xe8e8ee, 1).lineBetween(m.x - hx, m.y - hy, m.x + hx, m.y + hy);
-    this.gObj.fillStyle(0x55575f, 1).fillCircle(m.x, m.y, 5 * u);
   }
 }

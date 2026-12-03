@@ -34,21 +34,21 @@ function bestAngle(g, value) {
 
 function play(name, seed, react) {
   const g = createGame(makeRng(seed), CONFIG);
-  let want = 90, next = 0, volleys = 0;
-  const bounces = [0, 0, 0, 0, 0];
+  let want = 90, next = 0, volleys = 0, lives = 0;
+  const bounces = [0, 0, 0, 0, 0, 0];
   while (!g.over && g.t < MAX_T) {
     if (g.t >= next) { want = strategies[name](g); next = g.t + react; }
-    for (const e of step(g, DT, want)) { if (e.type === 'kill') bounces[e.bounce]++; if (e.type === 'volley' && e.count > 1) volleys++; }
+    for (const e of step(g, DT, want)) { if (e.type === 'kill') bounces[e.bounce]++; if (e.type === 'life') lives++; if (e.type === 'volley' && e.count > 1) volleys++; }
   }
-  return { score: g.score, time: g.t, kills: g.destroyed, bounces, volleys };
+  return { score: g.score, time: g.t, kills: g.destroyed, bounces, volleys, lives, mult: g.bestMult };
 }
 
 const react = Number(process.argv[2]) || 0.25;
 console.log(`${GAMES} parties par stratégie, le robot change d'avis toutes les ${react} s\n`);
-console.log('Stratégie                          | Score moyen | Durée  | Cibles | Rebonds 0/1/2/3/4    | Enfilades');
+console.log('Stratégie                          | Score moyen | Durée  | Cibles | Puissance 0..5         | Enfil. | Vies+ | Série max');
 for (const name of Object.keys(strategies)) {
   const r = Array.from({ length: GAMES }, (_, i) => play(name, 1000 + i, react));
   const avg = (f) => r.reduce((s, x) => s + f(x), 0) / GAMES;
-  const b = [0, 1, 2, 3, 4].map((i) => avg((x) => x.bounces[i]).toFixed(0)).join('/');
-  console.log(`${name.padEnd(34)} | ${avg((x) => x.score).toFixed(0).padStart(11)} | ${avg((x) => x.time).toFixed(0).padStart(4)} s | ${avg((x) => x.kills).toFixed(0).padStart(6)} | ${b.padEnd(20)} | ${avg((x) => x.volleys).toFixed(1)}`);
+  const b = [0, 1, 2, 3, 4, 5].map((i) => avg((x) => x.bounces[i]).toFixed(0)).join('/');
+  console.log(`${name.padEnd(34)} | ${avg((x) => x.score).toFixed(0).padStart(11)} | ${avg((x) => x.time).toFixed(0).padStart(4)} s | ${avg((x) => x.kills).toFixed(0).padStart(6)} | ${b.padEnd(22)} | ${avg((x) => x.volleys).toFixed(1).padStart(6)} | ${avg((x) => x.lives).toFixed(1).padStart(5)} | ${avg((x) => x.mult).toFixed(1)}`);
 }
